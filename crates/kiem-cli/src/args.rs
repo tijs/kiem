@@ -15,7 +15,7 @@ fn note_ref(s: &str) -> Result<String, String> {
 #[command(
     name = "kiem",
     version,
-    about = "Kiem: P2P notes for humans and agents"
+    about = "Kiem: local-first project memory for agents"
 )]
 pub struct Cli {
     /// Data directory (default: ~/.kiem)
@@ -156,11 +156,41 @@ pub enum Command {
     },
     /// Show the running daemon's peers and state
     SyncStatus,
-    /// Manage trusted sync peers (pairing replaces LAN auto-discovery)
-    Pair {
-        #[command(subcommand)]
-        action: PairAction,
+    /// Approve one Tailscale host for full two-way replication. Restart sync after editing.
+    Setup {
+        #[arg(long)]
+        peer: String,
+        #[arg(long, default_value_t = 7464)]
+        port: u16,
+        #[arg(long)]
+        listen: bool,
     },
+    /// Bounded project briefing with source links and replication status.
+    Context {
+        #[arg(long)]
+        task: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, default_value_t = 6)]
+        limit: usize,
+    },
+    /// Ranked search restricted to one project.
+    Recall {
+        query: String,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, default_value_t = 6)]
+        limit: usize,
+    },
+    /// Record a project handoff from stdin. Reuse the key when retrying.
+    Handoff {
+        #[arg(long)]
+        key: String,
+        #[arg(long)]
+        project: Option<String>,
+    },
+    /// Rebuild the derived full-text index from SQLite.
+    Reindex,
 }
 
 #[derive(clap::Args)]
@@ -211,24 +241,6 @@ pub enum BulkTagAction {
 }
 
 #[derive(Subcommand)]
-pub enum PairAction {
-    /// Show this device's pairing code and wait for one device to pair
-    /// (approve it at the prompt); pairs the running daemon if there is one
-    Show {
-        /// Auto-approve the first device that connects (no prompt)
-        #[arg(long)]
-        yes: bool,
-    },
-    /// Trust the device behind a pasted/scanned code and connect to it now
-    Add { ticket: String },
-    /// List paired devices and their ids
-    List,
-    /// Unpair a device you no longer have: stop syncing with it and drop its
-    /// sync state (ids come from `kiem pair list`)
-    Forget { peer_id: String },
-}
-
-#[derive(Subcommand)]
 pub enum ProjectAction {
     /// Register the current directory as a project: write the .kiem marker, add an
     /// AGENTS.md pointer, and (for a new project) create a home note
@@ -253,6 +265,9 @@ pub enum TodoAction {
         note_id: String,
         #[arg(value_name = "INDEX", num_args = 1..)]
         indices: Vec<usize>,
+        /// Reject a stale checkbox position using the version from show.
+        #[arg(long)]
+        expect: Option<String>,
     },
     /// Mark one or more todos not done by their stable, 1-based checkbox indices (1 = first)
     Uncheck {
@@ -260,6 +275,9 @@ pub enum TodoAction {
         note_id: String,
         #[arg(value_name = "INDEX", num_args = 1..)]
         indices: Vec<usize>,
+        /// Reject a stale checkbox position using the version from show.
+        #[arg(long)]
+        expect: Option<String>,
     },
 }
 

@@ -10,12 +10,18 @@ use serde_json::json;
 
 use crate::args::NoteAction;
 use crate::author;
-use crate::project;
 use crate::output::{
     compose_body, display_title, not_found_context, print_json, read_stdin, tag_suffix,
 };
+use crate::project;
 
-pub fn create(store: &mut NoteStore, data_dir: &Path, title: Option<String>, body: Option<String>, as_json: bool) -> Result<()> {
+pub fn create(
+    store: &mut NoteStore,
+    data_dir: &Path,
+    title: Option<String>,
+    body: Option<String>,
+    as_json: bool,
+) -> Result<()> {
     let body = compose_body(title, body)?;
     let meta = store.create_note(&body, &author(data_dir)?)?;
     if as_json {
@@ -48,10 +54,11 @@ pub fn list(store: &NoteStore, tag: Option<String>, as_json: bool) -> Result<()>
 }
 
 pub fn show(store: &NoteStore, id: String, as_json: bool) -> Result<()> {
-    let note = store
-        .get_note(&id)?
+    let snapshot = store
+        .get_note_with_version(&id)?
         .with_context(|| format!("note not found: {id}"))?;
-    let version = store.note_version(&id).map_err(not_found_context(&id))?;
+    let note = snapshot.note;
+    let version = snapshot.version;
     if as_json {
         let mut value = serde_json::to_value(&note.metadata)?;
         value["body"] = json!(note.body.as_str());
@@ -91,7 +98,15 @@ pub fn edit(store: &mut NoteStore, id: String, body: Option<String>, as_json: bo
     Ok(())
 }
 
-pub fn edit_lines(store: &mut NoteStore, id: String, start: usize, end: usize, text: Option<String>, expect: Option<String>, as_json: bool) -> Result<()> {
+pub fn edit_lines(
+    store: &mut NoteStore,
+    id: String,
+    start: usize,
+    end: usize,
+    text: Option<String>,
+    expect: Option<String>,
+    as_json: bool,
+) -> Result<()> {
     let text = text.or_else(read_stdin).unwrap_or_default();
     let meta = store
         .edit_lines(&id, expect.as_deref(), start, end, &text)
@@ -152,7 +167,12 @@ pub fn delete(store: &mut NoteStore, id: String, as_json: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn add(store: &mut NoteStore, data_dir: &Path, action: NoteAction, as_json: bool) -> Result<()> {
+pub fn add(
+    store: &mut NoteStore,
+    data_dir: &Path,
+    action: NoteAction,
+    as_json: bool,
+) -> Result<()> {
     match action {
         NoteAction::Add {
             text,
@@ -195,7 +215,12 @@ pub fn add(store: &mut NoteStore, data_dir: &Path, action: NoteAction, as_json: 
     Ok(())
 }
 
-pub fn list_project(store: &NoteStore, project_override: Option<String>, note_type: Option<String>, as_json: bool) -> Result<()> {
+pub fn list_project(
+    store: &NoteStore,
+    project_override: Option<String>,
+    note_type: Option<String>,
+    as_json: bool,
+) -> Result<()> {
     let cwd = std::env::current_dir().context("reading current directory")?;
     let tag = project::resolve(&cwd, project_override.as_deref())?;
     let notes = match &note_type {

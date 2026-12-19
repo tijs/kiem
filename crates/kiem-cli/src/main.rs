@@ -8,7 +8,7 @@
 //!
 //! This file is dispatch only: parse, resolve the data dir, open the store,
 //! hand off. The handlers live per concern — [`notes`], [`todos`],
-//! [`transfer`], [`bulk`], [`pair`], [`daemon`] — and shape their output
+//! [`transfer`], [`bulk`], [`memory`], [`daemon`] — and shape their output
 //! through [`output`].
 
 // Keep the formatting syntax of println! while propagating stdout failures.
@@ -21,11 +21,11 @@ macro_rules! outln {
 
 mod args;
 mod bulk;
-mod control;
 mod daemon;
+mod memory;
 mod notes;
 mod output;
-mod pair;
+
 mod project;
 mod todos;
 mod transfer;
@@ -35,12 +35,12 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use clap::Parser;
 
-use args::{Cli, Command, PairAction, ProjectAction, TodoAction};
+use args::{Cli, Command, ProjectAction, TodoAction};
 use kiem_core::store::NoteStore;
 use output::print_json;
 use serde_json::json;
 
-/// Note authorship: this device's iroh `EndpointId` (the persisted identity
+/// Note authorship: this device's public ID (the persisted identity
 /// in the data dir, created on first use) — the same id peers see on the mesh.
 fn author(data_dir: &Path) -> Result<String> {
     Ok(kiem_sync::device_id(data_dir)?.to_string())
@@ -82,18 +82,14 @@ fn run() -> Result<()> {
             });
         }
         Command::SyncStatus => return daemon::print_status(&data_dir, cli.json),
-        Command::Pair { action } => {
-            let runtime = tokio::runtime::Runtime::new().context("starting async runtime")?;
-            return match action {
-                PairAction::Show { yes } => runtime.block_on(pair::show(&data_dir, yes, cli.json)),
-                PairAction::Add { ticket } => {
-                    runtime.block_on(pair::add(&data_dir, &ticket, cli.json))
-                }
-                PairAction::List => pair::list(&data_dir, cli.json),
-                PairAction::Forget { peer_id } => {
-                    runtime.block_on(pair::forget(&data_dir, &peer_id, cli.json))
-                }
-            };
+        Command::Setup { peer, port, listen } => {
+            let p = kiem_sync::setup(&data_dir, &peer, port, listen)?;
+            if cli.json {
+                print_json(&serde_json::to_value(p)?)?
+            } else {
+                outln!("Approved {}. Restart kiem sync.", p.ip);
+            }
+            return Ok(());
         }
         _ => {}
     }
@@ -102,6 +98,35 @@ fn run() -> Result<()> {
         .with_context(|| format!("opening data directory {}", data_dir.display()))?;
 
     match cli.command {
+        Command::Context {
+            task,
+            project,
+            limit,
+        } => memory::brief(&store, &data_dir, project, task, limit, true, cli.json)?,
+        Command::Recall {
+            query,
+            project,
+            limit,
+        } => memory::brief(
+            &store,
+            &data_dir,
+            project,
+            Some(query),
+            limit,
+            false,
+            cli.json,
+        )?,
+        Command::Handoff { key, project } => {
+            memory::handoff(&mut store, &data_dir, project, key, cli.json)?
+        }
+        Command::Reindex => {
+            store.rebuild_search_index()?;
+            if cli.json {
+                print_json(&json!({"rebuilt":true}))?
+            } else {
+                outln!("Search index rebuilt");
+            }
+        }
         Command::Create { title, body } => {
             notes::create(&mut store, &data_dir, title, body, cli.json)?
         }
@@ -119,10 +144,9 @@ fn run() -> Result<()> {
         Command::Tags => notes::tags(&store, cli.json)?,
         Command::Delete { id } => notes::delete(&mut store, id, cli.json)?,
         Command::Note { action } => notes::add(&mut store, &data_dir, action, cli.json)?,
-        Command::Notes {
-            project,
-            note_type,
-        } => notes::list_project(&store, project, note_type, cli.json)?,
+        Command::Notes { project, note_type } => {
+            notes::list_project(&store, project, note_type, cli.json)?
+        }
         Command::Todos { project } => todos::list(&store, project, cli.json)?,
         Command::Todo {
             action: TodoAction::Add { note_id, text },
@@ -136,7 +160,7 @@ fn run() -> Result<()> {
             project,
             no_project,
         } => transfer::import(&mut store, &data_dir, dir, project, no_project, cli.json)?,
-        Command::Sync { .. } | Command::SyncStatus | Command::Pair { .. } => {
+        Command::Sync { .. } | Command::SyncStatus | Command::Setup { .. } => {
             unreachable!("handled above")
         }
     }
@@ -152,73 +176,73 @@ fn project_cmd(
     as_json: bool,
 ) -> Result<()> {
     match action {
-    ProjectAction::Add { name } => {
-        let tag = project::require_tag(&name)?;
-        let cwd = std::env::current_dir().context("reading current directory")?;
-        let marker = project::write_marker(&cwd, &tag)?;
-        project::ensure_agents_pointer(&cwd, &tag)?;
-        // Create a home note only if this project tag is new, so `add`
-        // is idempotent (re-binding an existing project just rewrites the marker).
-        let created = if store.list_by_tag(&tag)?.is_empty() {
-            let body = format!("# {name}\n\nProject home.\n\n#{tag}");
-            Some(store.create_note(&body, &author(data_dir)?)?)
-        } else {
-            None
-        };
-        if as_json {
-            print_json(&json!({
-                "project": tag,
-                "marker": marker.display().to_string(),
-                "home_note": created.as_ref().map(|m| m.id.clone()),
-            }))?;
-        } else {
-            outln!("Project {tag}");
-            outln!("  marker: {}", marker.display());
-            match &created {
-                Some(m) => outln!("  home note: {}", m.id),
-                None => outln!("  (existing project — bound this directory)"),
+        ProjectAction::Add { name } => {
+            let tag = project::require_tag(&name)?;
+            let cwd = std::env::current_dir().context("reading current directory")?;
+            let marker = project::write_marker(&cwd, &tag)?;
+            project::ensure_agents_pointer(&cwd, &tag)?;
+            // Create a home note only if this project tag is new, so `add`
+            // is idempotent (re-binding an existing project just rewrites the marker).
+            let created = if store.list_by_tag(&tag)?.is_empty() {
+                let body = format!("# {name}\n\nProject home.\n\n#{tag}");
+                Some(store.create_note(&body, &author(data_dir)?)?)
+            } else {
+                None
+            };
+            if as_json {
+                print_json(&json!({
+                    "project": tag,
+                    "marker": marker.display().to_string(),
+                    "home_note": created.as_ref().map(|m| m.id.clone()),
+                }))?;
+            } else {
+                outln!("Project {tag}");
+                outln!("  marker: {}", marker.display());
+                match &created {
+                    Some(m) => outln!("  home note: {}", m.id),
+                    None => outln!("  (existing project — bound this directory)"),
+                }
             }
         }
-    }
-    ProjectAction::List => {
-        let projects: Vec<_> = store
-            .list_tags()?
-            .into_iter()
-            .filter(|(tag, _)| tag.starts_with(project::TAG_PREFIX))
-            .collect();
-        if as_json {
-            let value: Vec<_> = projects
-                .iter()
-                .map(|(tag, notes)| json!({"project": tag, "notes": notes}))
+        ProjectAction::List => {
+            let projects: Vec<_> = store
+                .list_tags()?
+                .into_iter()
+                .filter(|(tag, _)| tag.starts_with(project::TAG_PREFIX))
                 .collect();
-            print_json(&serde_json::to_value(value)?)?;
-        } else if projects.is_empty() {
-            outln!("(no projects yet — create one with `kiem project add <name>`)");
-        } else {
-            for (tag, notes) in &projects {
-                outln!("{tag} ({notes})");
+            if as_json {
+                let value: Vec<_> = projects
+                    .iter()
+                    .map(|(tag, notes)| json!({"project": tag, "notes": notes}))
+                    .collect();
+                print_json(&serde_json::to_value(value)?)?;
+            } else if projects.is_empty() {
+                outln!("(no projects yet — create one with `kiem project add <name>`)");
+            } else {
+                for (tag, notes) in &projects {
+                    outln!("{tag} ({notes})");
+                }
             }
         }
-    }
-    ProjectAction::Current => {
-        let cwd = std::env::current_dir().context("reading current directory")?;
-        let tag = project::resolve(&cwd, None)?;
-        // `resolve` always succeeds via the directory-name fallback, so
-        // success alone doesn't mean the repo is onboarded — check the
-        // marker directly and say so explicitly.
-        let onboarded = project::read_marker(&cwd)?.is_some();
-        if as_json {
-            print_json(&json!({"project": tag, "onboarded": onboarded}))?;
-        } else {
-            outln!("{tag}");
-            if !onboarded {
-                eprintln!(
-                    "(no committed .kiem marker — this is a directory-name guess, \
+        ProjectAction::Current => {
+            let cwd = std::env::current_dir().context("reading current directory")?;
+            let tag = project::resolve(&cwd, None)?;
+            // `resolve` always succeeds via the directory-name fallback, so
+            // success alone doesn't mean the repo is onboarded — check the
+            // marker directly and say so explicitly.
+            let onboarded = project::read_marker(&cwd)?.is_some();
+            if as_json {
+                print_json(&json!({"project": tag, "onboarded": onboarded}))?;
+            } else {
+                outln!("{tag}");
+                if !onboarded {
+                    eprintln!(
+                        "(no committed .kiem marker — this is a directory-name guess, \
                      not an onboarded project; run `kiem project add` to onboard)"
-                );
+                    );
+                }
             }
         }
-    }
     }
     Ok(())
 }

@@ -53,10 +53,18 @@ pub fn add(store: &mut NoteStore, note_id: String, text: String, as_json: bool) 
 }
 
 pub fn set(store: &mut NoteStore, action: TodoAction, as_json: bool) -> Result<()> {
-    let (note_id, indices, checked) = match action {
+    let (note_id, indices, checked, expect) = match action {
         TodoAction::Add { .. } => unreachable!("handled above"),
-        TodoAction::Check { note_id, indices } => (note_id, indices, true),
-        TodoAction::Uncheck { note_id, indices } => (note_id, indices, false),
+        TodoAction::Check {
+            note_id,
+            indices,
+            expect,
+        } => (note_id, indices, true, expect),
+        TodoAction::Uncheck {
+            note_id,
+            indices,
+            expect,
+        } => (note_id, indices, false, expect),
     };
     // The CLI addresses checkboxes 1-based (the numbering `kiem todos`
     // prints); the core store is zero-based, so convert here at the
@@ -69,7 +77,7 @@ pub fn set(store: &mut NoteStore, action: TodoAction, as_json: bool) -> Result<(
     }
     let core_indices: Vec<usize> = indices.iter().map(|&i| i - 1).collect();
     let meta = store
-        .set_todos_checked(&note_id, &core_indices, checked)
+        .set_todos_checked_if_version(&note_id, &core_indices, checked, expect.as_deref())
         .map_err(not_found_context(&note_id))?;
     if as_json {
         print_json(&json!({"id": meta.id, "indices": indices, "checked": checked}))?;

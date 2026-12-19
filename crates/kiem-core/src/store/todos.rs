@@ -31,15 +31,25 @@ impl NoteStore {
         indices: &[usize],
         checked: bool,
     ) -> Result<NoteMetadata, StoreError> {
-        let note = self
-            .get_note(id)?
+        self.set_todos_checked_if_version(id, indices, checked, None)
+    }
+
+    pub fn set_todos_checked_if_version(
+        &mut self,
+        id: &str,
+        indices: &[usize],
+        checked: bool,
+        expect: Option<&str>,
+    ) -> Result<NoteMetadata, StoreError> {
+        let snapshot = self
+            .get_note_with_version(id)?
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
-        let mut new_body = note.body.as_str().to_owned();
+        let mut new_body = snapshot.note.body.as_str().to_owned();
         for &index in indices {
             new_body = content::set_todo_checked(&new_body, index, checked)
                 .map_err(|e| document_err(id, e))?;
         }
-        self.update_note(id, &new_body)
+        self.update_note_if_version(id, &new_body, expect.unwrap_or(&snapshot.version))
     }
 
     /// Replace the text of the todo at `index` within note `id` and persist.

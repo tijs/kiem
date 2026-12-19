@@ -50,6 +50,11 @@ fn backup_path(data_dir: &Path, previous_version: &str) -> PathBuf {
 
 fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dst,std::fs::Permissions::from_mode(0o700))?;
+    }
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let dst_path = dst.join(entry.file_name());

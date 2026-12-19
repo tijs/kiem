@@ -272,7 +272,7 @@ impl NoteStore {
         let inserted = self.conn.execute(
             "INSERT OR IGNORE INTO notes
              (id, title, tags, author_did, note_type, pinned, deleted, has_todos, created_at, modified_at, status, doc)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE NOT EXISTS (SELECT 1 FROM purged WHERE id=?1)",
             params![
                 m.id,
                 m.title,

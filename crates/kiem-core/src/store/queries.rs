@@ -40,6 +40,16 @@ impl NoteStore {
         Ok(index.search(query, limit)?)
     }
 
+    pub fn search_in(
+        &self,
+        query: &str,
+        limit: usize,
+        notes: &[NoteMetadata],
+    ) -> Result<Vec<SearchResult>, StoreError> {
+        let index = self.search.as_ref().ok_or(StoreError::SearchDisabled)?;
+        Ok(index.search_in(query, limit, Some(notes))?)
+    }
+
     /// Recovery path: drop the search index contents and re-feed every live
     /// note from SQLite (the index is derived, never authoritative).
     pub fn rebuild_search_index(&mut self) -> Result<(), StoreError> {
@@ -223,7 +233,10 @@ impl NoteStore {
     /// `(note_id, index)` addresses all checkbox lines, including checked ones,
     /// so the index remains stable after an earlier item is checked.
     pub fn list_todo_items_for_tag(&self, tag: &str) -> Result<Vec<ProjectTodo>, StoreError> {
-        let metas = self.list_by_tag(tag)?;
+        let metas = self.query_meta(
+            "deleted = 0 AND has_todos = 1 AND EXISTS (SELECT 1 FROM json_each(notes.tags) WHERE json_each.value = ?1)",
+            params![tag],
+        )?;
         self.unchecked_todo_items(metas)
     }
 
@@ -292,4 +305,31 @@ fn today_utc() -> String {
         .format(&Rfc3339)
         .expect("RFC 3339 formatting of a valid UTC time cannot fail");
     now[..10].to_owned()
+}
+
+impl NoteStore {
+    /// Detect commits on other connections as well as local sync writes.
+    pub fn generation(&self) -> Result<(i64, u64), StoreError> {
+        Ok((
+            self.conn
+                .query_row("PRAGMA data_version", [], |r| r.get(0))?,
+            self.conn.total_changes(),
+        ))
+    }
+
+    /// One SQLite snapshot, including trash and the purge document.
+    pub fn sync_blobs(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id,doc FROM notes UNION ALL SELECT ?1,doc FROM tombstone_doc ORDER BY 1",
+        )?;
+        let rows = stmt.query_map([crate::sync::TOMBSTONES_DOC_ID], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn heads_of(id: &str, bytes: &[u8]) -> Result<String, StoreError> {
+        let mut doc = automerge::AutoCommit::load(bytes).map_err(|e| document_err(id, e))?;
+        Ok(doc_version(&mut doc))
+    }
 }

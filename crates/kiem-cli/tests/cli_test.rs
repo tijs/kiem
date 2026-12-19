@@ -242,3 +242,71 @@ fn notes_exits_quietly_when_stdout_reader_closes() {
         assert!(out.stderr.is_empty(), "{out:?}");
     }
 }
+
+#[test]
+fn memory_scopes_reads_and_retries_and_guards_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let put = |text: &str| {
+        kiem(path)
+            .args([
+                "handoff",
+                "--key",
+                "session1",
+                "--project",
+                "demo",
+                "--json",
+            ])
+            .write_stdin(text.to_owned())
+            .output()
+            .unwrap()
+    };
+    let first = put("# Result\n\nquokka\n- [ ] original");
+    assert!(first.status.success());
+    assert_eq!(
+        first.stdout,
+        put("# Result\n\nquokka\n- [ ] original").stdout
+    );
+    assert!(!put("different").status.success());
+    create(path, &["--body", "quokka private #proj/other"]);
+    let read = |args: &[&str]| -> serde_json::Value {
+        let out = kiem(path).args(args).arg("--json").output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    for cmd in [
+        vec!["context", "--task", "quokka"],
+        vec!["recall", "quokka"],
+    ] {
+        let value = read(&[&cmd[..], &["--project", "demo"]].concat());
+        assert_eq!(value["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(value["sync"]["state"], "unknown");
+    }
+    let v: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    let id = v["id"].as_str().unwrap();
+    let old = read(&["show", id]);
+    kiem(path)
+        .args([
+            "edit",
+            id,
+            "--body",
+            "# Changed #proj/demo\n- [ ] different\n- [ ] original",
+        ])
+        .assert()
+        .success();
+    kiem(path)
+        .args([
+            "todo",
+            "check",
+            id,
+            "1",
+            "--expect",
+            old["version"].as_str().unwrap(),
+        ])
+        .assert()
+        .failure();
+    assert!(!read(&["show", id])["body"]
+        .as_str()
+        .unwrap()
+        .contains("[x]"));
+}

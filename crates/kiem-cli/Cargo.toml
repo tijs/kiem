@@ -1,6 +1,6 @@
 [package]
 name = "kiem-cli"
-version = "0.4.4"
+version = "0.5.0"
 edition = "2021"
 description = "Kiem CLI: human- and agent-facing command line interface over kiem-core."
 
@@ -11,22 +11,17 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1.0.102"
 clap = { version = "4.6.1", features = ["derive"] }
-iroh = "1.7.0"
 kiem-core = { path = "../kiem-core", features = ["serde"] }
 kiem-sync = { path = "../kiem-sync" }
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2"
 serde_json = "1.0.150"
-tokio = { version = "1", features = [
-  "io-util",
-  "macros",
-  "net",
-  "rt-multi-thread",
-  "sync",
-  "time",
-] }
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
 predicates = "3.1.4"
 tempfile = "3.27.0"
+
+[dependencies.uuid]
+version = "1"
+features = ["v5"]

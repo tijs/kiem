@@ -133,7 +133,11 @@ impl SearchIndex {
     /// that will call `flush` itself once, instead of paying a full
     /// open-writer + commit + reader-reload per document. The write is
     /// invisible to search until `flush` runs.
-    pub fn index_note_deferred(&mut self, meta: &NoteMetadata, body: &str) -> Result<(), SearchError> {
+    pub fn index_note_deferred(
+        &mut self,
+        meta: &NoteMetadata,
+        body: &str,
+    ) -> Result<(), SearchError> {
         let term = Term::from_field_text(self.fields.note_id, &meta.id);
         let doc = self.make_doc(meta, body);
         let writer = self.pending_writer()?;
@@ -196,7 +200,17 @@ impl SearchIndex {
 
     /// Search title, body, and tags. Empty/whitespace queries return nothing.
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchResult>, SearchError> {
-        if query.trim().is_empty() || limit == 0 {
+        self.search_in(query, limit, None)
+    }
+
+    pub(crate) fn search_in(
+        &self,
+        query: &str,
+        limit: usize,
+        ids: Option<&[NoteMetadata]>,
+    ) -> Result<Vec<SearchResult>, SearchError> {
+        use tantivy::query::{BooleanQuery, Occur, TermSetQuery};
+        if query.trim().is_empty() || limit == 0 || ids.is_some_and(|notes| notes.is_empty()) {
             return Ok(Vec::new());
         }
         let searcher = self.reader.searcher();
@@ -207,6 +221,19 @@ impl SearchIndex {
         let (parsed, _lenient_errors) = parser.parse_query_lenient(query);
         let snippets = SnippetGenerator::create(&searcher, &parsed, self.fields.body)?;
 
+        let parsed = if let Some(notes) = ids {
+            let filter = TermSetQuery::new(
+                notes
+                    .iter()
+                    .map(|n| Term::from_field_text(self.fields.note_id, &n.id)),
+            );
+            Box::new(BooleanQuery::new(vec![
+                (Occur::Must, parsed),
+                (Occur::Must, Box::new(filter)),
+            ])) as Box<dyn tantivy::query::Query>
+        } else {
+            parsed
+        };
         let mut results = Vec::new();
         let collector = TopDocs::with_limit(limit).order_by_score();
         for (score, addr) in searcher.search(&parsed, &collector)? {
@@ -395,8 +422,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
 
         let mut concurrent = SearchIndex::open_in_dir(dir.path()).unwrap();
-        let result =
-            concurrent.index_note(&meta("interactive", "# Interactive"), "# Interactive");
+        let result = concurrent.index_note(&meta("interactive", "# Interactive"), "# Interactive");
         assert!(
             result.is_ok(),
             "a concurrent immediate write should still acquire the lock within its retry \

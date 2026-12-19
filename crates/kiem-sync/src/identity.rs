@@ -3,16 +3,18 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use iroh::{EndpointId, SecretKey};
+use ed25519_dalek::SigningKey as SecretKey;
 
 /// File inside the data dir holding this device's ed25519 secret key.
 pub const IDENTITY_FILE: &str = "identity.key";
 
-/// This device's stable public identity: the `EndpointId` of the persisted
-/// key in `data_dir` (created on first use). It addresses the device on the
-/// mesh *and* attributes note edits (`author_did`) — one identity for both.
-pub fn device_id(data_dir: &Path) -> Result<EndpointId, IdentityError> {
-    Ok(load_or_create(&data_dir.join(IDENTITY_FILE))?.public())
+/// Preserve legacy author IDs. Tailscale independently authenticates hosts.
+pub fn device_id(data_dir: &Path) -> Result<String, IdentityError> {
+    Ok(hex::encode(
+        load_or_create(&data_dir.join(IDENTITY_FILE))?
+            .verifying_key()
+            .as_bytes(),
+    ))
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -63,7 +65,7 @@ pub fn load_or_create(key_path: &Path) -> Result<SecretKey, IdentityError> {
             decode_key(key_path, bytes)
         }
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
-            let key = SecretKey::generate();
+            let key = SecretKey::generate(&mut rand::rngs::OsRng);
             if let Some(parent) = key_path.parent() {
                 fs::create_dir_all(parent).map_err(|source| IdentityError::Write {
                     path: key_path.display().to_string(),
@@ -176,7 +178,7 @@ mod tests {
         let first = load_or_create(&key_path).unwrap();
         let second = load_or_create(&key_path).unwrap();
 
-        assert_eq!(first.public(), second.public());
+        assert_eq!(first.verifying_key(), second.verifying_key());
     }
 
     #[cfg(unix)]
@@ -228,8 +230,8 @@ mod tests {
         let repaired = load_or_create(&key_path).unwrap();
 
         assert_eq!(
-            first.public(),
-            repaired.public(),
+            first.verifying_key(),
+            repaired.verifying_key(),
             "repair must not rotate identity"
         );
         assert_eq!(

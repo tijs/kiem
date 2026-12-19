@@ -1,37 +1,11 @@
-# Deploying the Kiem sync daemon on a home server
+# Private replication
 
-The always-on CLI peer is the primary non-Apple surface: it keeps every other
-device converged and gives AI agents a sync-participating notes store.
+Each configured link exchanges the **whole store**, including trash and purge history. Use only trusted machines and users. No account or per-project isolation exists inside a replica. Keep private directories mode 0700. Do not copy identity keys between machines.
 
-## Install (Linux, per-user service)
+1. Before leaving 0.4.x, reconcile old peers, stop writers, preserve the old executable and copy the data directory including hidden files. Verify a consistent SQLite backup with an isolated restore. Markdown export omits non-project notes and history. Disable legacy LaunchAgents and quit the app. Uninstall the old Homebrew cask before installing the formula. Check for shadowing binaries with `type -a kiem`.
+2. Run Tailscale on both hosts. Restrict grants and the listener firewall to the approved source over the tailnet interface and chosen TCP port. Exclude overlapping broad grants. Do not publish this port or port-forward it. Tailscale provides transport encryption. Kiem checks the remote IP against the configured Tailscale node ID using whois. Every process that can dial from a trusted device is inside that trust boundary. Prefer a single-user dialer and a protected listener port on multi-user hosts.
+3. On the listener run `kiem setup --peer laptop --listen --port 7464`. On the dialer run `kiem setup --peer server --port 7464`. Substitute actual machine names and the same allowed port. Dedicated listener ports are needed for additional dialers. For a privileged Linux port grant only CAP_NET_BIND_SERVICE to the service. Setup resolves names from Tailscale and pins a stable node ID and IP. Review `~/.kiem/tailnet.json` after re-enrollment. To revoke, stop sync, remove the link on both ends and remove network access. Already replicated data stays on disk.
+4. Start `brew services start kiem` on macOS (requires user login) or install the sample systemd unit as a system service with a dedicated unprivileged user. Ensure tailscale is on the service PATH. Restart after config changes. The daemon holds a per-store lock and retries failed connections indefinitely. Validate both directions with disposable stores and a disconnect before moving live data.
+5. Check `kiem sync-status --json`. A fresh heartbeat alone proves nothing about replication. Synced means matching saved document heads at the last exchange, with no newer local edits detected. Pending null means unknown. Last success is Unix seconds. A new replica with no confirmation may be incomplete. Report stale, stalled or unknown state directly in the agent response. No separate notification service.
 
-```bash
-# Build and install the binary
-cargo install --path crates/kiem-cli   # installs ~/.cargo/bin/kiem
-mkdir -p ~/.local/bin && ln -sf ~/.cargo/bin/kiem ~/.local/bin/kiem
-
-# Install and start the service
-mkdir -p ~/.config/systemd/user
-cp deploy/kiem-sync.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now kiem-sync
-
-# Survive logout (run user services at boot)
-sudo loginctl enable-linger "$USER"
-```
-
-Check it:
-
-```bash
-systemctl --user status kiem-sync
-kiem sync-status
-journalctl --user -u kiem-sync -f
-```
-
-Notes live in `~/.kiem`. The fixed `--listen` port (7464) is optional — mDNS
-advertises whatever port the daemon binds — but a stable port makes
-firewalling and direct `--connect` setups (future cross-network peers)
-simpler. Peers on the same LAN discover the daemon via mDNS automatically;
-nothing else to configure.
-
-For development, run the daemon in the foreground instead: `kiem sync`.
+Rollback by stopping both daemons and preserving all newer stores first. Reconcile post-cutover writes before restoring an older snapshot, executable and matching service. Never run two writers against different snapshots of one identity. The two transport versions cannot communicate. Large documents exceeding the 32 MiB encoded frame bound require intervention.

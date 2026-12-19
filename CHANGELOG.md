@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-19
+
+- Kiem is now a standalone CLI for Apple silicon and Linux x86-64.
+  The Mac and iOS apps remain archived at v0.4.4.
+- Work offline and replicate automatically over explicitly approved Tailscale
+  links. Check `kiem sync-status --json` for confirmation and pending writes.
+- Use `context`, `recall` and retry-safe `handoff` for project memory. Todo
+  check and uncheck accept `--expect` to guard against stale checkbox positions.
+- **Migration required.** The new transport cannot sync with iroh peers.
+  Reconcile and back up first. See the [migration guide](https://github.com/tijs/kiem/blob/v0.5.0/deploy/README.md).
+
 ## 0.4.4 - 2026-12-19
 
 - Restored iPhone and Simulator builds by updating the networking
