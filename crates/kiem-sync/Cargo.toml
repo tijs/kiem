@@ -2,6 +2,7 @@
 name = "kiem-sync"
 version = "0.5.0"
 edition = "2021"
+license.workspace = true
 description = "Local-first Kiem replication across approved Tailscale hosts"
 
 [dependencies]

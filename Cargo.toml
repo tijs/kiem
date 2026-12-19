@@ -2,6 +2,9 @@
 resolver = "2"
 members = ["crates/kiem-core", "crates/kiem-cli", "crates/kiem-sync"]
 
+[workspace.package]
+license = "MIT"
+
 # Keep debug builds small across agent worktrees.
 [profile.dev]
 incremental = false

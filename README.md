@@ -18,3 +18,7 @@ kiem sync-status --json
 Project commands resolve a committed `.kiem` marker or accept `--project`. Context and recall limit each list to six results by default (up to 25). Read the source before acting. Reuse a unique handoff key only for retries of the same text within that project. Use `kiem reindex` to rebuild search from SQLite. See [todos](docs/cli.md) and [agent skills](https://github.com/tijs/kiem-agent).
 
 The Apple apps, their Pulp pin, FFI and DMG workflow remain archived at [v0.4.4](https://github.com/tijs/kiem/tree/v0.4.4).
+
+## License
+
+[MIT](LICENSE)

@@ -2,6 +2,7 @@
 name = "kiem-core"
 version = "0.5.0"
 edition = "2021"
+license.workspace = true
 description = "Kiem core library: shared note logic that is the single source of truth across CLI, FFI, and app surfaces."
 
 [dependencies]
