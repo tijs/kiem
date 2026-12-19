@@ -229,7 +229,7 @@ fn print_summary(
     changed_ids: &[String],
 ) -> Result<()> {
     if json_output {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&json!({
                 "action": action,
@@ -243,13 +243,13 @@ fn print_summary(
             }))?
         );
     } else if dry_run {
-        println!(
+        outln!(
             "Dry run: {} of {selected} note(s) would change ({} unchanged)\nAction: {action}\nRun again with --yes to apply.",
             changed_ids.len(),
             selected - changed_ids.len(),
         );
     } else {
-        println!(
+        outln!(
             "Changed {} of {selected} note(s) ({} unchanged)\nAction: {action}",
             changed_ids.len(),
             selected - changed_ids.len(),

@@ -11,6 +11,14 @@
 //! [`transfer`], [`bulk`], [`pair`], [`daemon`] — and shape their output
 //! through [`output`].
 
+// Keep the formatting syntax of println! while propagating stdout failures.
+macro_rules! outln {
+    ($($arg:tt)+) => {{
+        use std::io::Write as _;
+        writeln!(std::io::stdout().lock(), $($arg)+).map_err(crate::output::StdoutError)?
+    }};
+}
+
 mod args;
 mod bulk;
 mod control;
@@ -40,13 +48,25 @@ fn author(data_dir: &Path) -> Result<String> {
 
 fn main() {
     if let Err(err) = run() {
+        // A downstream reader (e.g. head) already has what it needs.
+        // Broken pipes from the sync socket must still fail.
+        if let Some(output::StdoutError(e)) = err.downcast_ref() {
+            if e.kind() == std::io::ErrorKind::BrokenPipe {
+                return;
+            }
+        }
         eprintln!("kiem: {err:#}");
         std::process::exit(1);
     }
 }
 
 fn run() -> Result<()> {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) if e.use_stderr() => e.exit(),
+        // clap's exit() ignores all write errors for help and version.
+        Err(e) => return e.print().map_err(|err| output::StdoutError(err).into()),
+    };
     let data_dir = match &cli.data_dir {
         Some(dir) => dir.clone(),
         None => std::env::home_dir()
@@ -152,11 +172,11 @@ fn project_cmd(
                 "home_note": created.as_ref().map(|m| m.id.clone()),
             }))?;
         } else {
-            println!("Project {tag}");
-            println!("  marker: {}", marker.display());
+            outln!("Project {tag}");
+            outln!("  marker: {}", marker.display());
             match &created {
-                Some(m) => println!("  home note: {}", m.id),
-                None => println!("  (existing project — bound this directory)"),
+                Some(m) => outln!("  home note: {}", m.id),
+                None => outln!("  (existing project — bound this directory)"),
             }
         }
     }
@@ -173,10 +193,10 @@ fn project_cmd(
                 .collect();
             print_json(&serde_json::to_value(value)?)?;
         } else if projects.is_empty() {
-            println!("(no projects yet — create one with `kiem project add <name>`)");
+            outln!("(no projects yet — create one with `kiem project add <name>`)");
         } else {
             for (tag, notes) in &projects {
-                println!("{tag} ({notes})");
+                outln!("{tag} ({notes})");
             }
         }
     }
@@ -190,7 +210,7 @@ fn project_cmd(
         if as_json {
             print_json(&json!({"project": tag, "onboarded": onboarded}))?;
         } else {
-            println!("{tag}");
+            outln!("{tag}");
             if !onboarded {
                 eprintln!(
                     "(no committed .kiem marker — this is a directory-name guess, \

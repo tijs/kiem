@@ -22,7 +22,7 @@ pub fn export(store: &NoteStore, dir: PathBuf, only: Option<String>, as_json: bo
             if as_json {
                 print_json(&json!({"written": written, "project": tag}))?;
             } else {
-                println!("Exported {written} notes from {tag} to {}", dir.display());
+                outln!("Exported {written} notes from {tag} to {}", dir.display());
             }
         }
         None => {
@@ -30,9 +30,9 @@ pub fn export(store: &NoteStore, dir: PathBuf, only: Option<String>, as_json: bo
             if as_json {
                 print_json(&json!({"written": written, "skipped_without_project": skipped}))?;
             } else {
-                println!("Exported {written} notes to {}", dir.display());
+                outln!("Exported {written} notes to {}", dir.display());
                 if skipped > 0 {
-                    println!("(skipped {skipped} notes without a project — export is per-project; give them a #proj/<slug> tag to include them)");
+                    outln!("(skipped {skipped} notes without a project — export is per-project; give them a #proj/<slug> tag to include them)");
                 }
             }
         }
@@ -67,9 +67,9 @@ pub fn import(store: &mut NoteStore, data_dir: &Path, dir: PathBuf, project_over
         print_json(&json!({"created": created, "skipped_duplicates": skipped}))?;
     } else {
         for (_, meta) in &created {
-            println!("{}  {}{}", meta.id, display_title(meta), tag_suffix(meta));
+            outln!("{}  {}{}", meta.id, display_title(meta), tag_suffix(meta));
         }
-        println!(
+        outln!(
             "Imported {} notes from {}{}",
             created.len(),
             dir.display(),

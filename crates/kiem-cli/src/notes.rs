@@ -21,7 +21,7 @@ pub fn create(store: &mut NoteStore, data_dir: &Path, title: Option<String>, bod
     if as_json {
         print_json(&serde_json::to_value(&meta)?)?;
     } else {
-        println!("Created: {} ({})", display_title(&meta), meta.id);
+        outln!("Created: {} ({})", display_title(&meta), meta.id);
     }
     Ok(())
 }
@@ -35,7 +35,7 @@ pub fn list(store: &NoteStore, tag: Option<String>, as_json: bool) -> Result<()>
         print_json(&serde_json::to_value(&notes)?)?;
     } else {
         for m in &notes {
-            println!(
+            outln!(
                 "{}  {}  {}{}",
                 m.id,
                 m.modified_at,
@@ -61,16 +61,16 @@ pub fn show(store: &NoteStore, id: String, as_json: bool) -> Result<()> {
         print_json(&value)?;
     } else {
         let m = &note.metadata;
-        println!("id:       {}", m.id);
-        println!("created:  {}", m.created_at);
-        println!("modified: {}", m.modified_at);
-        println!("tags:     {}", m.tags.join(", "));
-        println!("version:  {version}");
-        println!();
+        outln!("id:       {}", m.id);
+        outln!("created:  {}", m.created_at);
+        outln!("modified: {}", m.modified_at);
+        outln!("tags:     {}", m.tags.join(", "));
+        outln!("version:  {version}");
+        outln!("");
         // 1-based line numbers so `edit-lines <id> <start> <end>` can
         // address a line without the reader counting by hand.
         for (i, line) in note.body.as_str().split('\n').enumerate() {
-            println!("{:>4}  {line}", i + 1);
+            outln!("{:>4}  {line}", i + 1);
         }
     }
     Ok(())
@@ -86,7 +86,7 @@ pub fn edit(store: &mut NoteStore, id: String, body: Option<String>, as_json: bo
     if as_json {
         print_json(&serde_json::to_value(&meta)?)?;
     } else {
-        println!("Updated: {} ({})", display_title(&meta), meta.id);
+        outln!("Updated: {} ({})", display_title(&meta), meta.id);
     }
     Ok(())
 }
@@ -99,7 +99,7 @@ pub fn edit_lines(store: &mut NoteStore, id: String, start: usize, end: usize, t
     if as_json {
         print_json(&serde_json::to_value(&meta)?)?;
     } else {
-        println!(
+        outln!(
             "Edited lines {start}..={end} of {} ({})",
             display_title(&meta),
             meta.id
@@ -120,7 +120,7 @@ pub fn search(store: &NoteStore, query: String, limit: usize, as_json: bool) -> 
                 &r.title
             };
             let snippet = r.snippet.split_whitespace().collect::<Vec<_>>().join(" ");
-            println!("{}  {title} — {snippet}", r.note_id);
+            outln!("{}  {title} — {snippet}", r.note_id);
         }
     }
     Ok(())
@@ -136,7 +136,7 @@ pub fn tags(store: &NoteStore, as_json: bool) -> Result<()> {
         print_json(&serde_json::to_value(value)?)?;
     } else {
         for (tag, count) in &tags {
-            println!("{tag} ({count})");
+            outln!("{tag} ({count})");
         }
     }
     Ok(())
@@ -147,7 +147,7 @@ pub fn delete(store: &mut NoteStore, id: String, as_json: bool) -> Result<()> {
     if as_json {
         print_json(&json!({"id": meta.id, "deleted": true}))?;
     } else {
-        println!("Deleted: {} ({})", display_title(&meta), meta.id);
+        outln!("Deleted: {} ({})", display_title(&meta), meta.id);
     }
     Ok(())
 }
@@ -178,7 +178,7 @@ pub fn add(store: &mut NoteStore, data_dir: &Path, action: NoteAction, as_json: 
             if as_json {
                 print_json(&serde_json::to_value(&meta)?)?;
             } else {
-                println!("Added to {tag}: {} ({})", display_title(&meta), meta.id);
+                outln!("Added to {tag}: {} ({})", display_title(&meta), meta.id);
             }
         }
         NoteAction::SetType { note_id, note_type } => {
@@ -188,7 +188,7 @@ pub fn add(store: &mut NoteStore, data_dir: &Path, action: NoteAction, as_json: 
             if as_json {
                 print_json(&serde_json::to_value(&meta)?)?;
             } else {
-                println!("Set {} to type {}", meta.id, meta.note_type);
+                outln!("Set {} to type {}", meta.id, meta.note_type);
             }
         }
     }
@@ -206,7 +206,7 @@ pub fn list_project(store: &NoteStore, project_override: Option<String>, note_ty
         print_json(&serde_json::to_value(&notes)?)?;
     } else {
         for m in &notes {
-            println!(
+            outln!(
                 "{}  {}  {}{}",
                 m.id,
                 m.modified_at,

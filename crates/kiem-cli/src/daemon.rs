@@ -117,23 +117,23 @@ pub fn print_status(data_dir: &Path, as_json: bool) -> Result<()> {
     if as_json {
         let mut v = status;
         v["stale"] = json!(stale);
-        println!("{}", serde_json::to_string_pretty(&v)?);
+        outln!("{}", serde_json::to_string_pretty(&v)?);
         return Ok(());
     }
     if stale {
-        println!("daemon appears stopped (status is {age}s old)");
+        outln!("daemon appears stopped (status is {age}s old)");
     }
-    println!(
+    outln!(
         "endpoint: {}",
         status["endpoint_id"].as_str().unwrap_or("?")
     );
     let peers = status["peers"].as_array().cloned().unwrap_or_default();
     if peers.is_empty() {
-        println!("peers: none connected");
+        outln!("peers: none connected");
     } else {
-        println!("peers:");
+        outln!("peers:");
         for p in peers {
-            println!("  {}", p["peer_id"].as_str().unwrap_or("?"));
+            outln!("  {}", p["peer_id"].as_str().unwrap_or("?"));
         }
     }
     Ok(())

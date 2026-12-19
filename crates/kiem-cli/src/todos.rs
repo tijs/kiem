@@ -28,10 +28,10 @@ pub fn list(store: &NoteStore, project_override: Option<String>, as_json: bool) 
             .collect();
         print_json(&serde_json::Value::Array(items))?;
     } else if todos.is_empty() {
-        println!("(no open todos in {tag})");
+        outln!("(no open todos in {tag})");
     } else {
         for t in &todos {
-            println!("{}  {}  {}", t.note_id, t.index + 1, t.text);
+            outln!("{}  {}  {}", t.note_id, t.index + 1, t.text);
         }
     }
     Ok(())
@@ -47,7 +47,7 @@ pub fn add(store: &mut NoteStore, note_id: String, text: String, as_json: bool) 
     if as_json {
         print_json(&serde_json::to_value(&meta)?)?;
     } else {
-        println!("Added todo to {} ({})", display_title(&meta), meta.id);
+        outln!("Added todo to {} ({})", display_title(&meta), meta.id);
     }
     Ok(())
 }
@@ -81,7 +81,7 @@ pub fn set(store: &mut NoteStore, action: TodoAction, as_json: bool) -> Result<(
             .map(usize::to_string)
             .collect::<Vec<_>>()
             .join(", ");
-        println!(
+        outln!(
             "{verb} {noun} {positions} in {} ({})",
             display_title(&meta),
             meta.id

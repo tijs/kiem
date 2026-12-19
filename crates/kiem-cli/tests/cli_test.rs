@@ -211,3 +211,34 @@ fn note_ref_is_accepted_in_every_id_position() {
 }
 
 // -- projects & agent loop (U4, U5) --
+
+#[test]
+fn notes_exits_quietly_when_stdout_reader_closes() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().unwrap();
+    kiem(dir.path())
+        .args(["note", "add", "--project", "mei", "Pipe fixture"])
+        .assert()
+        .success();
+
+    for json in [false, true] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kiem"));
+        cmd.arg("--data-dir")
+            .arg(dir.path())
+            .args(["notes", "--project", "mei"]);
+        if json {
+            cmd.arg("--json");
+        }
+        let normal = cmd.output().unwrap();
+        assert!(normal.status.success());
+        assert!(String::from_utf8_lossy(&normal.stdout).contains("Pipe fixture"));
+
+        // Close before spawning so even a single short row must hit EPIPE.
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let out = cmd.stdout(writer).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+    }
+}

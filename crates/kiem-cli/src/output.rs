@@ -13,6 +13,10 @@ use std::io::{IsTerminal, Read};
 use anyhow::{bail, Result};
 use kiem_core::note::NoteMetadata;
 
+#[derive(Debug, thiserror::Error)]
+#[error("writing to stdout")]
+pub struct StdoutError(#[source] pub std::io::Error);
+
 /// Body from explicit flags and/or stdin. `--title` prepends an H1 so the
 /// derived title matches what the user asked for.
 pub fn compose_body(title: Option<String>, body: Option<String>) -> Result<String> {
@@ -65,6 +69,6 @@ pub fn not_found_context(id: &str) -> impl FnOnce(kiem_core::store::StoreError) 
 }
 
 pub fn print_json(value: &serde_json::Value) -> Result<()> {
-    println!("{}", serde_json::to_string_pretty(value)?);
+    outln!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
 }

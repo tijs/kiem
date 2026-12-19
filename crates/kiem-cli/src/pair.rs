@@ -64,14 +64,14 @@ pub fn list(data_dir: &Path, as_json: bool) -> Result<()> {
             .iter()
             .map(|(id, name)| json!({ "peer_id": id.to_string(), "name": name }))
             .collect();
-        println!("{}", serde_json::to_string_pretty(&rows)?);
+        outln!("{}", serde_json::to_string_pretty(&rows)?);
     } else if peers.is_empty() {
-        println!("no paired devices");
+        outln!("no paired devices");
     } else {
         for (id, name) in &peers {
             match name {
-                Some(name) => println!("{id}  {name}"),
-                None => println!("{id}"),
+                Some(name) => outln!("{id}  {name}"),
+                None => outln!("{id}"),
             }
         }
     }
@@ -94,7 +94,7 @@ pub async fn forget(data_dir: &Path, peer_id: &str, as_json: bool) -> Result<()>
             kiem_sync::forget(data_dir, &kiem_sync::shared_state(store), &peer)?
         }
     };
-    print_forgotten(&peer.to_string(), known, as_json);
+    print_forgotten(&peer.to_string(), known, as_json)?;
     Ok(())
 }
 
@@ -116,13 +116,13 @@ async fn show_via_daemon(stream: UnixStream, yes: bool, as_json: bool) -> Result
     loop {
         match read_response(&mut lines, deadline).await? {
             None => bail!("pairing window expired — no device paired"),
-            Some(Response::Ticket(ticket)) => print_ticket(&ticket, as_json),
+            Some(Response::Ticket(ticket)) => print_ticket(&ticket, as_json)?,
             Some(Response::Approve(peer)) => {
                 let allow = yes || prompt_allow(&peer).await?;
                 send_line(&mut write, &Request::Allow(allow)).await?;
             }
             Some(Response::Paired(peer)) => {
-                print_paired(&peer, as_json);
+                print_paired(&peer, as_json)?;
                 return Ok(());
             }
             Some(Response::Error(message)) => bail!("daemon: {message}"),
@@ -154,7 +154,7 @@ async fn add_via_daemon(stream: UnixStream, ticket: &str, as_json: bool) -> Resu
                 added = Some(peer);
             }
             Some(Response::Paired(peer)) => {
-                print_paired(&peer, as_json);
+                print_paired(&peer, as_json)?;
                 return Ok(());
             }
             Some(Response::Error(message)) => bail!("daemon: {message}"),
@@ -162,7 +162,7 @@ async fn add_via_daemon(stream: UnixStream, ticket: &str, as_json: bool) -> Resu
             None => {
                 // No connect within the wait — the daemon keeps dialing it.
                 let peer = added.context("the daemon never acknowledged the add")?;
-                print_added_pending(&peer, as_json);
+                print_added_pending(&peer, as_json)?;
                 return Ok(());
             }
         }
@@ -216,7 +216,7 @@ async fn show_transient(data_dir: &Path, yes: bool, as_json: bool) -> Result<()>
     let mesh = start_mesh(data_dir, events.clone()).await?;
     mesh.arm_pairing(WINDOW);
     let ticket = mesh.ticket_online().await;
-    print_ticket(&ticket, as_json);
+    print_ticket(&ticket, as_json)?;
 
     let deadline = tokio::time::Instant::now() + WINDOW;
     loop {
@@ -227,7 +227,7 @@ async fn show_transient(data_dir: &Path, yes: bool, as_json: bool) -> Result<()>
             // at the prompt counts as the pairing.
             Ok(Some(peer)) if events.approved(&peer) => {
                 settle(data_dir, &peer).await;
-                print_paired(&peer.to_string(), as_json);
+                print_paired(&peer.to_string(), as_json)?;
                 return Ok(());
             }
             Ok(Some(_)) => {}
@@ -252,13 +252,13 @@ async fn add_transient(data_dir: &Path, ticket: &str, as_json: bool) -> Result<(
     loop {
         match tokio::time::timeout_at(deadline, rx.recv()).await {
             Err(_) => {
-                print_added_pending(&id.to_string(), as_json);
+                print_added_pending(&id.to_string(), as_json)?;
                 return Ok(());
             }
             Ok(None) => bail!("sync mesh stopped unexpectedly"),
             Ok(Some(peer)) if peer == id => {
                 settle(data_dir, &peer).await;
-                print_paired(&peer.to_string(), as_json);
+                print_paired(&peer.to_string(), as_json)?;
                 return Ok(());
             }
             Ok(Some(_)) => {}
@@ -362,11 +362,11 @@ fn ask(peer: &str) -> bool {
 
 // MARK: output
 
-fn print_ticket(ticket: &str, as_json: bool) {
+fn print_ticket(ticket: &str, as_json: bool) -> Result<()> {
     if as_json {
-        println!("{}", json!({ "ticket": ticket }));
+        outln!("{}", json!({ "ticket": ticket }));
     } else {
-        println!("{ticket}");
+        outln!("{ticket}");
         eprintln!();
         eprintln!(
             "On the other device: Settings → Sync → Add a device (or `kiem pair add <code>`)."
@@ -376,32 +376,36 @@ fn print_ticket(ticket: &str, as_json: bool) {
             WINDOW.as_secs()
         );
     }
+    Ok(())
 }
 
-fn print_paired(peer: &str, as_json: bool) {
+fn print_paired(peer: &str, as_json: bool) -> Result<()> {
     if as_json {
-        println!("{}", json!({ "paired": peer }));
+        outln!("{}", json!({ "paired": peer }));
     } else {
-        println!("paired with {peer}");
+        outln!("paired with {peer}");
     }
+    Ok(())
 }
 
-fn print_forgotten(peer: &str, known: bool, as_json: bool) {
+fn print_forgotten(peer: &str, known: bool, as_json: bool) -> Result<()> {
     if as_json {
-        println!("{}", json!({ "forgot": peer, "was_paired": known }));
+        outln!("{}", json!({ "forgot": peer, "was_paired": known }));
     } else if known {
-        println!("unpaired {peer} — it can no longer sync with this device");
+        outln!("unpaired {peer} — it can no longer sync with this device");
     } else {
-        println!("{peer} was not a paired device");
+        outln!("{peer} was not a paired device");
     }
+    Ok(())
 }
 
-fn print_added_pending(peer: &str, as_json: bool) {
+fn print_added_pending(peer: &str, as_json: bool) -> Result<()> {
     if as_json {
-        println!("{}", json!({ "added": peer, "connected": false }));
+        outln!("{}", json!({ "added": peer, "connected": false }));
     } else {
-        println!(
+        outln!(
             "added peer {peer} — not reachable yet; it will link up when both devices are online"
         );
     }
+    Ok(())
 }
