@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.4 - 2026-12-19
+
+- Restored iPhone and Simulator builds by updating the networking
+  dependencies and linking the iOS system DNS resolver.
+- Updated the sync transport to iroh 1.7.0 on macOS and iOS.
+
 ## 0.4.3 - 2026-12-19
 
 - Piping Kiem output to a command that stops early, such as
