@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-19
+
+- Piping Kiem output to a command that stops early, such as
+  `kiem notes | head -n 1`, now exits quietly and successfully.
+  This also works with `--json`. Other output errors still report a failure.
+- Updated Rust dependencies in the app and CLI.
+
 ## 0.4.2 - 2026-09-12
 
 - Changed: `kiem todos` and `kiem todo check`/`uncheck` now use 1-based
