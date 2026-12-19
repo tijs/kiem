@@ -135,6 +135,8 @@ targets:
       # macOS-only and omitted here; Network.framework provides the nw_path_*
       # symbols iroh's netdev binding uses on iOS.
       - sdk: Network.framework
+      # netdev reads iOS DNS servers via res_9_* in the system resolver.
+      - sdk: libresolv.tbd
       - sdk: SystemConfiguration.framework
       - sdk: Security.framework
       # iOS 26 BGContinuedProcessingTask keeps the pairing mesh discoverable

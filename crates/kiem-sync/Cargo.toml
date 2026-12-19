@@ -5,7 +5,7 @@ edition = "2021"
 description = "Kiem sync transport: iroh-based P2P connections (identity, discovery, relay), feeding kiem-core's SyncEngine."
 
 [dependencies]
-iroh = "1.0.1"
+iroh = "1.7.0"
 iroh-tickets = "1.0.0"
 kiem-core = { path = "../kiem-core" }
 hostname = "0.4"

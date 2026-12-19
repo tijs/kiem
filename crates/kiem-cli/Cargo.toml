@@ -11,7 +11,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1.0.102"
 clap = { version = "4.6.1", features = ["derive"] }
-iroh = "1.0.1"
+iroh = "1.7.0"
 kiem-core = { path = "../kiem-core", features = ["serde"] }
 kiem-sync = { path = "../kiem-sync" }
 serde = { version = "1.0", features = ["derive"] }
